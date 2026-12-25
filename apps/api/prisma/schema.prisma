@@ -1,0 +1,187 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  CLIENT
+  AGENT
+  ADMIN
+}
+
+enum TicketStatus {
+  NEW
+  IN_PROGRESS
+  WAITING_CLIENT
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  role         UserRole @default(CLIENT)
+  isActive     Boolean  @default(true) @map("is_active")
+
+  invitations     Invitation[]
+  createdTickets  Ticket[]       @relation("TicketClient")
+  assignedTickets Ticket[]       @relation("TicketAssignee")
+  messages        Message[]
+  ticketEvents    TicketEvent[]
+  notifications   Notification[]
+  refreshTokens   RefreshToken[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Invitation {
+  id          String    @id @default(uuid()) @db.Uuid
+  email       String    @unique
+  role        UserRole  @default(CLIENT)
+  tokenHash   String    @unique @map("token_hash")
+  invitedById String    @map("invited_by_id") @db.Uuid
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  acceptedAt  DateTime? @map("accepted_at") @db.Timestamptz(3)
+
+  invitedBy User @relation(fields: [invitedById], references: [id])
+
+  @@index([invitedById])
+  @@map("invitations")
+}
+
+model Category {
+  id       String  @id @default(uuid()) @db.Uuid
+  name     String
+  isActive Boolean @default(true) @map("is_active")
+
+  tickets Ticket[]
+
+  @@map("categories")
+}
+
+model Ticket {
+  id                 String         @id @default(uuid()) @db.Uuid
+  number             Int            @unique @default(autoincrement())
+  subject            String
+  status             TicketStatus   @default(NEW)
+  priority           TicketPriority @default(NORMAL)
+  clientId           String         @map("client_id") @db.Uuid
+  assigneeId         String?        @map("assignee_id") @db.Uuid
+  categoryId         String         @map("category_id") @db.Uuid
+  firstResponseDueAt DateTime       @map("first_response_due_at") @db.Timestamptz(3)
+  firstRespondedAt   DateTime?      @map("first_responded_at") @db.Timestamptz(3)
+  resolutionDueAt    DateTime       @map("resolution_due_at") @db.Timestamptz(3)
+  slaPausedAt        DateTime?      @map("sla_paused_at") @db.Timestamptz(3)
+  resolvedAt         DateTime?      @map("resolved_at") @db.Timestamptz(3)
+  closedAt           DateTime?      @map("closed_at") @db.Timestamptz(3)
+  rating             Int?
+
+  client   User     @relation("TicketClient", fields: [clientId], references: [id])
+  assignee User?    @relation("TicketAssignee", fields: [assigneeId], references: [id])
+  category Category @relation(fields: [categoryId], references: [id])
+
+  messages      Message[]
+  ticketEvents  TicketEvent[]
+  notifications Notification[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([clientId])
+  @@index([assigneeId])
+  @@index([categoryId])
+  @@index([status, priority])
+  @@index([createdAt])
+  @@map("tickets")
+}
+
+model Message {
+  id         String   @id @default(uuid()) @db.Uuid
+  ticketId   String   @map("ticket_id") @db.Uuid
+  authorId   String   @map("author_id") @db.Uuid
+  body       String?
+  isInternal Boolean  @default(false) @map("is_internal")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  attachments Attachment[]
+  ticket      Ticket       @relation(fields: [ticketId], references: [id])
+  author      User         @relation(fields: [authorId], references: [id])
+
+  @@index([ticketId])
+  @@map("messages")
+}
+
+model Attachment {
+  id        String @id @default(uuid()) @db.Uuid
+  messageId String @map("message_id") @db.Uuid
+  fileKey   String @map("file_key")
+  fileName  String @map("file_name")
+  mimeType  String @map("mime_type")
+  size      Int
+
+  message Message @relation(fields: [messageId], references: [id])
+
+  @@index([messageId])
+  @@map("attachments")
+}
+
+model TicketEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  ticketId  String   @map("ticket_id") @db.Uuid
+  actorId   String?  @map("actor_id") @db.Uuid
+  type      String
+  oldValue  Json?    @map("old_value") @db.JsonB
+  newValue  Json?    @map("new_value") @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  ticket Ticket @relation(fields: [ticketId], references: [id])
+  actor  User?  @relation(fields: [actorId], references: [id])
+
+  @@index([ticketId])
+  @@map("ticket_events")
+}
+
+model Notification {
+  id       String    @id @default(uuid()) @db.Uuid
+  userId   String    @map("user_id") @db.Uuid
+  ticketId String    @map("ticket_id") @db.Uuid
+  type     String
+  readAt   DateTime? @map("read_at") @db.Timestamptz(3)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, readAt])
+  @@index([ticketId])
+  @@map("notifications")
+}
