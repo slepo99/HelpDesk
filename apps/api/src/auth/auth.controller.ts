@@ -17,10 +17,12 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import {
   ApiOkResponse,
   ApiOperation,
-  ApiResponse,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { RolesGuard } from './guards/roles.guard.js';
+import { Roles } from './decorators/roles.decorator.js';
+import { UserRole } from '../../generated/prisma/enums.js';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -87,7 +89,8 @@ export class AuthController {
     description: 'Not authorized',
   })
   @Get('me')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.AGENT)
   me(@Req() req: Request & { user: { id: string } }) {
     return req.user;
   }

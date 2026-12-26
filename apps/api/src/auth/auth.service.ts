@@ -15,7 +15,6 @@ import { RegisterRequest } from './dto/register.dto.js';
 
 const REUSE_GRACE_MS = 30_000;
 
-// "15m" -> 900000, "7d" -> 604800000
 function toMs(value: string) {
   const match = /^(\d+)([smhd])$/.exec(value);
   if (!match) throw new Error(`Invalid TTL: ${value}`);
