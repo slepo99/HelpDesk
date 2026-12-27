@@ -31,7 +31,7 @@ enum TicketPriority {
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   email        String   @unique
-  passwordHash String?   @map("password_hash")
+  passwordHash String?  @map("password_hash")
   name         String
   googleId     String?  @unique
   role         UserRole @default(CLIENT)
@@ -84,7 +84,7 @@ model Category {
   isActive Boolean @default(true) @map("is_active")
 
   tickets Ticket[]
-  
+
   @@map("categories")
 }
 
@@ -105,9 +105,9 @@ model Ticket {
   closedAt           DateTime?      @map("closed_at") @db.Timestamptz(3)
   rating             Int?
 
-  client   User     @relation("TicketClient", fields: [clientId], references: [id])
-  assignee User?    @relation("TicketAssignee", fields: [assigneeId], references: [id])
-  category Category @relation(fields: [categoryId], references: [id])
+  client             User           @relation("TicketClient", fields: [clientId], references: [id])
+  assignee           User?          @relation("TicketAssignee", fields: [assigneeId], references: [id])
+  category           Category       @relation(fields: [categoryId], references: [id])
 
   messages      Message[]
   ticketEvents  TicketEvent[]
