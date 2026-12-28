@@ -1,5 +1,15 @@
-
-import { Body, Controller, Post, Req, UploadedFile, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UploadedFile,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { UserRole } from '../../generated/prisma/enums.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
@@ -9,6 +19,10 @@ import { ImageUpload } from '../common/decorators/image-upload.decorator.js';
 import { imageFilePipe } from '../common/pipes/image-file.pipe.js';
 import { CreateTicketRequest } from './dto/create-ticket.dto.js';
 import { TicketsService } from './tickets.service.js';
+import { TicketQuery } from './dto/get-tickets.dto.js';
+import { ApiOperation } from '@nestjs/swagger';
+import { FreeTicketQuery } from './dto/get-tickets-free.dto.js';
+import { PatchTicketStatusRequset } from './dto/patch-ticket-status.dto.js';
 
 @Controller('tickets')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -16,13 +30,71 @@ export class TicketsController {
   constructor(private readonly ticketsService: TicketsService) {}
 
   @Post()
+  @ApiOperation({
+    summary: 'Create new ticket (Client only)',
+  })
   @Roles(UserRole.CLIENT)
   @ImageUpload()
   create(
-    @Req() req: Request & { user: { id: string } },
+    @Req() req: Request,
     @Body() dto: CreateTicketRequest,
     @UploadedFile(imageFilePipe) file?: Express.Multer.File,
   ) {
     return this.ticketsService.create(req.user.id, dto, file);
+  }
+
+  @Get('/all')
+  @ApiOperation({
+    summary: 'Get all tickets (Admins only)',
+  })
+  @Roles(UserRole.ADMIN, UserRole.AGENT)
+  getAll(@Query() query: TicketQuery) {
+    return this.ticketsService.getAll(query);
+  }
+
+  @Get('/my/client')
+  @ApiOperation({
+    summary: 'Get client tickets (Client only)',
+  })
+  @Roles(UserRole.CLIENT)
+  getClientTickets(@Query() query: TicketQuery, @Req() req: Request) {
+    return this.ticketsService.getClientTickets(query, req.user.id);
+  }
+
+  @Get('/my/assignee')
+  @ApiOperation({
+    summary: 'Get assignee tickets (Admins and agents only)',
+  })
+  @Roles(UserRole.ADMIN, UserRole.AGENT)
+  getAssigneeTickets(@Query() query: TicketQuery, @Req() req: Request) {
+    return this.ticketsService.getAssigneeTickets(query, req.user.id);
+  }
+
+  @Get('/free')
+  @ApiOperation({
+    summary: 'Get free tickets (Admins and agents only)',
+  })
+  @Roles(UserRole.ADMIN, UserRole.AGENT)
+  getFree(@Query() query: FreeTicketQuery) {
+    return this.ticketsService.getFreeTickets(query);
+  }
+
+  @Post(':id/take')
+  @ApiOperation({
+    summary: 'Take ticket to work (Admins and Agents only)',
+  })
+  @Roles(UserRole.ADMIN, UserRole.AGENT)
+  take(@Param('id') id: string, @Req() req: Request) {
+    return this.ticketsService.take(id, req.user.id);
+  }
+
+  @Patch(':id/status')
+  @ApiOperation({
+    summary: 'Change ticket status (Admins and Agents only)',
+  })
+  @Roles(UserRole.ADMIN, UserRole.AGENT)
+  patchStatus(@Param('id') id: string, @Body() dto: PatchTicketStatusRequset) {
+    const { status } = dto;
+    return this.ticketsService.patchStatus(id, status);
   }
 }

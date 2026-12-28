@@ -28,6 +28,13 @@ enum TicketPriority {
   URGENT
 }
 
+enum TicketEventType {
+  CREATED
+  ASSIGNED
+  STATUS_CHANGED
+  PRIORITY_CHANGED
+}
+
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   email        String   @unique
@@ -158,7 +165,7 @@ model TicketEvent {
   id        String   @id @default(uuid()) @db.Uuid
   ticketId  String   @map("ticket_id") @db.Uuid
   actorId   String?  @map("actor_id") @db.Uuid
-  type      String
+  type      TicketEventType
   oldValue  Json?    @map("old_value") @db.JsonB
   newValue  Json?    @map("new_value") @db.JsonB
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)

@@ -4,6 +4,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { TicketsModule } from './tickets/tickets.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
+import { StorageService } from './storage/storage.service.js';
+import { StorageModule } from './storage/storage.module.js';
 
 @Module({
   imports: [
@@ -15,6 +17,8 @@ import { CategoriesModule } from './categories/categories.module.js';
     AuthModule,
     TicketsModule,
     CategoriesModule,
+    StorageModule,
   ],
+  providers: [StorageService],
 })
 export class AppModule {}

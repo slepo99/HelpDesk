@@ -1,4 +1,3 @@
-/// <reference types="multer" />
 import { Injectable } from "@nestjs/common";
 import { TicketPriority } from "../../generated/prisma/enums.js";
 

@@ -23,14 +23,6 @@ export class CreateTicketRequest {
   categoryId: string;
 
   @ApiProperty({
-    description: 'Ticket priority',
-    example: TicketPriority.NORMAL,
-    enum: TicketPriority,
-  })
-  @IsEnum(TicketPriority)
-  priority: TicketPriority;
-
-  @ApiProperty({
     description: 'Ticket description',
     example: 'I need help',
     type: 'string',
