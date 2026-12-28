@@ -20,13 +20,15 @@ import { imageFilePipe } from '../common/pipes/image-file.pipe.js';
 import { CreateTicketRequest } from './dto/create-ticket.dto.js';
 import { TicketsService } from './tickets.service.js';
 import { TicketQuery } from './dto/get-tickets.dto.js';
-import { ApiOperation } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { FreeTicketQuery } from './dto/get-tickets-free.dto.js';
 import { PatchTicketStatusRequset } from './dto/patch-ticket-status.dto.js';
 import { PatchTicketPriorityRequset } from './dto/patch-ticket-priority.dto.js';
 import { PatchAssigneeRequest } from './dto/patch-ticket-assignee.dto.js';
+import { PatchRateRequest } from './dto/patch-tciket-rate.dto.js';
 
 @Controller('tickets')
+@ApiTags('Tickets')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class TicketsController {
   constructor(private readonly ticketsService: TicketsService) {}
@@ -44,6 +46,8 @@ export class TicketsController {
   ) {
     return this.ticketsService.create(req.user.id, dto, file);
   }
+
+
 
   @Get('/all')
   @ApiOperation({
@@ -140,5 +144,28 @@ export class TicketsController {
   ) {
     const { assigneeId } = dto;
     return this.ticketsService.patchAssignee(id, assigneeId, req.user.id);
+  }
+
+  @Post(':id/rate')
+  @ApiOperation({
+    summary: 'Rate and close ticket (Clients only)',
+  })
+  @Roles(UserRole.CLIENT)
+  rate(
+    @Param('id') id: string,
+    @Body() dto: PatchRateRequest,
+    @Req() req: Request,
+  ) {
+    const { rate } = dto;
+    return this.ticketsService.rate(id, rate, req.user.id);
+  }
+
+    @Get(':id')
+  @Roles(UserRole.CLIENT, UserRole.AGENT, UserRole.ADMIN)
+  @ApiOperation({
+    summary: 'Get ticket bt id (Assigned client / assigned agent / any admin)',
+  })
+  getTicket(@Param('id') id: string, @Req() req: Request) {
+    return this.ticketsService.getTicket(id, req.user.id, req.user.role);
   }
 }

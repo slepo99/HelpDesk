@@ -175,7 +175,7 @@ export class TicketsService {
     };
   }
 
-  async getById(ticketId: string) {
+  private async getById(ticketId: string) {
     const ticket = await this.prismaService.ticket.findFirst({
       where: {
         id: ticketId,
@@ -365,7 +365,7 @@ export class TicketsService {
     const ticket = await this.getById(ticketId);
 
     if (assignee.role === UserRole.CLIENT) {
-      throw new ForbiddenException('This ticket cannot be assignes to client');
+      throw new ForbiddenException('This ticket cannot be assigned to client');
     }
     return this.prismaService.$transaction(async (tx) => {
       const { count } = await tx.ticket.updateMany({
@@ -394,7 +394,76 @@ export class TicketsService {
     });
   }
 
-  async rate() {
-    
+  async rate(ticketId: string, rate: number, userId: string) {
+    const ticket = await this.getById(ticketId);
+
+    if (ticket.clientId !== userId) {
+      throw new ForbiddenException('This ticket cannot be rated');
+    }
+
+    if (ticket.status !== TicketStatus.RESOLVED) {
+      throw new ConflictException('This ticket cannot be rated');
+    }
+
+    const now = new Date();
+    return this.prismaService.$transaction(async (tx) => {
+      const { count } = await tx.ticket.updateMany({
+        where: {
+          id: ticketId,
+          clientId: userId,
+          status: TicketStatus.RESOLVED,
+        },
+        data: {
+          rating: rate,
+          status: TicketStatus.CLOSED,
+          closedAt: now,
+        },
+      });
+      if (count === 0)
+        throw new ConflictException('Ticket was changed, try again');
+
+      await tx.ticketEvent.create({
+        data: {
+          ticketId,
+          actorId: userId,
+          type: TicketEventType.STATUS_CHANGED,
+          oldValue: ticket.status,
+          newValue: TicketStatus.CLOSED,
+        },
+      });
+      return tx.ticket.findUnique({ where: { id: ticketId } });
+    });
+  }
+
+  async getTicket(ticketId: string, userId: string, userRole: UserRole) {
+    const ticket = await this.getById(ticketId);
+
+    const isAdmin = userRole === UserRole.ADMIN;
+
+    const isClient = userRole === UserRole.CLIENT && ticket.clientId === userId;
+
+    const isAgent =
+      userRole === UserRole.AGENT &&
+      (ticket.assigneeId === userId ||
+        (ticket.status === TicketStatus.NEW && ticket.assigneeId === null));
+    // const isAgent = userRole === UserRole.AGENT && ticket.assigneeId === userId;
+    if (!isAdmin && !isClient && !isAgent) {
+      throw new ForbiddenException('Forbidden');
+    }
+
+    return await this.prismaService.ticket.findUnique({
+      where: {
+        id: ticketId,
+      },
+      include: {
+        messages: {
+          include: {
+            attachments: true,
+          },
+        },
+        ticketEvents: true,
+        notifications: true,
+      },
+    });
   }
 }

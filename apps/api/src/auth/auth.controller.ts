@@ -89,8 +89,7 @@ export class AuthController {
     description: 'Not authorized',
   })
   @Get('me')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.AGENT)
+  @UseGuards(JwtAuthGuard)
   me(@Req() req: Request & { user: { id: string } }) {
     return req.user;
   }
