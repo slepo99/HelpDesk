@@ -17,6 +17,7 @@ import {
 } from '../../generated/prisma/enums.js';
 import { TicketQuery } from './dto/get-tickets.dto.js';
 import { FreeTicketQuery } from './dto/get-tickets-free.dto.js';
+import { UsersService } from '../users/users.service.js';
 
 @Injectable()
 export class TicketsService {
@@ -24,6 +25,7 @@ export class TicketsService {
     private readonly prismaService: PrismaService,
     private readonly storageService: StorageService,
     private readonly slaService: SlaService,
+    private readonly usersService: UsersService,
   ) {}
 
   async getAll(dto: TicketQuery) {
@@ -313,15 +315,86 @@ export class TicketsService {
     });
   }
 
-  async patchPriority(ticketId: string, priority: TicketPriority) {
+  async patchPriority(
+    ticketId: string,
+    priority: TicketPriority,
+    userId: string,
+    userRole: UserRole,
+  ) {
     const ticket = await this.getById(ticketId);
-    await this.prismaService.ticket.update({
-      where: {
-        id: ticket.id,
-      },
-      data: {
-        priority,
-      },
+
+    if (userRole !== UserRole.ADMIN && ticket.assigneeId !== userId) {
+      throw new ForbiddenException('This ticket is not assigned to you');
+    }
+    const now = new Date();
+    return this.prismaService.$transaction(async (tx) => {
+      const { count } = await tx.ticket.updateMany({
+        where: {
+          id: ticket.id,
+          priority: ticket.priority,
+        },
+        data: {
+          priority,
+          ...(ticket.firstRespondedAt === null && {
+            firstResponseDueAt: this.slaService.calculateFirstResponseDueAt(
+              priority,
+              now,
+            ),
+          }),
+        },
+      });
+      if (count === 0)
+        throw new ConflictException('Ticket was changed, try again');
+
+      await tx.ticketEvent.create({
+        data: {
+          ticketId,
+          actorId: userId,
+          type: TicketEventType.PRIORITY_CHANGED,
+          oldValue: ticket.priority,
+          newValue: priority,
+        },
+      });
+
+      return tx.ticket.findUnique({ where: { id: ticketId } });
     });
+  }
+
+  async patchAssignee(ticketId: string, assigneeId: string, userId: string) {
+    const assignee = await this.usersService.getUser(assigneeId);
+    const ticket = await this.getById(ticketId);
+
+    if (assignee.role === UserRole.CLIENT) {
+      throw new ForbiddenException('This ticket cannot be assignes to client');
+    }
+    return this.prismaService.$transaction(async (tx) => {
+      const { count } = await tx.ticket.updateMany({
+        where: {
+          id: ticket.id,
+          assigneeId: ticket.assigneeId,
+        },
+        data: {
+          assigneeId,
+        },
+      });
+      if (count === 0)
+        throw new ConflictException('Ticket was changed, try again');
+
+      await tx.ticketEvent.create({
+        data: {
+          ticketId,
+          actorId: userId,
+          type: TicketEventType.ASSIGNED,
+          oldValue: String(ticket.assigneeId),
+          newValue: assigneeId,
+        },
+      });
+
+      return tx.ticket.findUnique({ where: { id: ticketId } });
+    });
+  }
+
+  async rate() {
+    
   }
 }

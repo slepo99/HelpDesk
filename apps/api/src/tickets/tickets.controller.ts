@@ -24,6 +24,7 @@ import { ApiOperation } from '@nestjs/swagger';
 import { FreeTicketQuery } from './dto/get-tickets-free.dto.js';
 import { PatchTicketStatusRequset } from './dto/patch-ticket-status.dto.js';
 import { PatchTicketPriorityRequset } from './dto/patch-ticket-priority.dto.js';
+import { PatchAssigneeRequest } from './dto/patch-ticket-assignee.dto.js';
 
 @Controller('tickets')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -94,9 +95,18 @@ export class TicketsController {
     summary: 'Change ticket status (Admins and Agents only)',
   })
   @Roles(UserRole.ADMIN, UserRole.AGENT)
-  patchStatus(@Param('id') id: string, @Body() dto: PatchTicketStatusRequset, @Req() req: Request) {
+  patchStatus(
+    @Param('id') id: string,
+    @Body() dto: PatchTicketStatusRequset,
+    @Req() req: Request,
+  ) {
     const { status } = dto;
-    return this.ticketsService.patchStatus(id, status, req.user.id, req.user.role);
+    return this.ticketsService.patchStatus(
+      id,
+      status,
+      req.user.id,
+      req.user.role,
+    );
   }
 
   @Patch(':id/priority')
@@ -104,8 +114,31 @@ export class TicketsController {
     summary: 'Change ticket priority (Admins and Agents only)',
   })
   @Roles(UserRole.ADMIN, UserRole.AGENT)
-  patchPriority(@Param('id') id: string, @Body() dto: PatchTicketPriorityRequset) {
+  patchPriority(
+    @Param('id') id: string,
+    @Body() dto: PatchTicketPriorityRequset,
+    @Req() req: Request,
+  ) {
     const { priority } = dto;
-    return this.ticketsService.patchPriority(id, priority);
+    return this.ticketsService.patchPriority(
+      id,
+      priority,
+      req.user.id,
+      req.user.role,
+    );
+  }
+
+  @Patch(':id/assignee')
+  @ApiOperation({
+    summary: 'Change ticket assignee (Admins only)',
+  })
+  @Roles(UserRole.ADMIN)
+  patchAssignee(
+    @Param('id') id: string,
+    @Body() dto: PatchAssigneeRequest,
+    @Req() req: Request,
+  ) {
+    const { assigneeId } = dto;
+    return this.ticketsService.patchAssignee(id, assigneeId, req.user.id);
   }
 }

@@ -6,6 +6,7 @@ import { TicketsModule } from './tickets/tickets.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { StorageService } from './storage/storage.service.js';
 import { StorageModule } from './storage/storage.module.js';
+import { UsersModule } from './users/users.module.js';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { StorageModule } from './storage/storage.module.js';
     TicketsModule,
     CategoriesModule,
     StorageModule,
+    UsersModule,
   ],
   providers: [StorageService],
 })
