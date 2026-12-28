@@ -28,6 +28,18 @@ export class TicketsService {
     private readonly usersService: UsersService,
   ) {}
 
+  private async getById(ticketId: string) {
+    const ticket = await this.prismaService.ticket.findFirst({
+      where: {
+        id: ticketId,
+      },
+    });
+    if (!ticket) {
+      throw new NotFoundException('Ticket not found');
+    }
+    return ticket;
+  }
+
   async getAll(dto: TicketQuery) {
     const {
       page,
@@ -36,25 +48,25 @@ export class TicketsService {
       priority: priorities,
       categoryId: categories,
     } = dto;
-
+    const where = {
+      status: {
+        in: statuses,
+      },
+      priority: {
+        in: priorities,
+      },
+      categoryId: {
+        in: categories,
+      },
+    };
     const [items, total] = await this.prismaService.$transaction([
       this.prismaService.ticket.findMany({
         skip: (page - 1) * limit,
         take: limit,
         orderBy: { createdAt: 'asc' },
-        where: {
-          status: {
-            in: statuses,
-          },
-          priority: {
-            in: priorities,
-          },
-          categoryId: {
-            in: categories,
-          },
-        },
+        where,
       }),
-      this.prismaService.ticket.count(),
+      this.prismaService.ticket.count({ where }),
     ]);
 
     return {
@@ -68,24 +80,24 @@ export class TicketsService {
 
   async getFreeTickets(dto: FreeTicketQuery) {
     const { page, limit, priority: priorities, categoryId: categories } = dto;
-
+    const where = {
+      status: TicketStatus.NEW,
+      priority: {
+        in: priorities,
+      },
+      categoryId: {
+        in: categories,
+      },
+      assigneeId: null,
+    };
     const [items, total] = await this.prismaService.$transaction([
       this.prismaService.ticket.findMany({
         skip: (page - 1) * limit,
         take: limit,
         orderBy: { createdAt: 'asc' },
-        where: {
-          status: TicketStatus.NEW,
-          priority: {
-            in: priorities,
-          },
-          categoryId: {
-            in: categories,
-          },
-          assigneeId: null,
-        },
+        where,
       }),
-      this.prismaService.ticket.count(),
+      this.prismaService.ticket.count({ where }),
     ]);
 
     return {
@@ -105,26 +117,26 @@ export class TicketsService {
       priority: priorities,
       categoryId: categories,
     } = dto;
-
+    const where = {
+      status: {
+        in: statuses,
+      },
+      priority: {
+        in: priorities,
+      },
+      categoryId: {
+        in: categories,
+      },
+      assigneeId: assigneeId,
+    };
     const [items, total] = await this.prismaService.$transaction([
       this.prismaService.ticket.findMany({
         skip: (page - 1) * limit,
         take: limit,
         orderBy: { createdAt: 'asc' },
-        where: {
-          status: {
-            in: statuses,
-          },
-          priority: {
-            in: priorities,
-          },
-          categoryId: {
-            in: categories,
-          },
-          assigneeId: assigneeId,
-        },
+        where,
       }),
-      this.prismaService.ticket.count(),
+      this.prismaService.ticket.count({ where }),
     ]);
 
     return {
@@ -144,26 +156,26 @@ export class TicketsService {
       priority: priorities,
       categoryId: categories,
     } = dto;
-
+    const where = {
+      status: {
+        in: statuses,
+      },
+      priority: {
+        in: priorities,
+      },
+      categoryId: {
+        in: categories,
+      },
+      clientId: clientId,
+    };
     const [items, total] = await this.prismaService.$transaction([
       this.prismaService.ticket.findMany({
         skip: (page - 1) * limit,
         take: limit,
         orderBy: { createdAt: 'asc' },
-        where: {
-          status: {
-            in: statuses,
-          },
-          priority: {
-            in: priorities,
-          },
-          categoryId: {
-            in: categories,
-          },
-          clientId: clientId,
-        },
+        where,
       }),
-      this.prismaService.ticket.count(),
+      this.prismaService.ticket.count({ where }),
     ]);
 
     return {
@@ -173,18 +185,6 @@ export class TicketsService {
       limit,
       totalPages: Math.ceil(total / limit),
     };
-  }
-
-  private async getById(ticketId: string) {
-    const ticket = await this.prismaService.ticket.findFirst({
-      where: {
-        id: ticketId,
-      },
-    });
-    if (!ticket) {
-      throw new NotFoundException('Ticket not found');
-    }
-    return ticket;
   }
 
   async create(
@@ -243,21 +243,44 @@ export class TicketsService {
   async take(ticketId: string, agentId: string) {
     const ticket = await this.getById(ticketId);
 
-    const result = await this.prismaService.ticket.updateMany({
-      where: {
-        id: ticket.id,
-        status: TicketStatus.NEW,
-        assigneeId: null,
-      },
-      data: {
-        assigneeId: agentId,
-        status: TicketStatus.IN_PROGRESS,
-      },
-    });
+    return this.prismaService.$transaction(async (tx) => {
+      const { count } = await tx.ticket.updateMany({
+        where: {
+          id: ticket.id,
+          status: TicketStatus.NEW,
+          assigneeId: null,
+        },
+        data: {
+          assigneeId: agentId,
+          status: TicketStatus.IN_PROGRESS,
+        },
+      });
 
-    if (result.count === 0) {
-      throw new ConflictException('Ticket is already taken');
-    }
+      if (count === 0) {
+        throw new ConflictException('Ticket is already taken');
+      }
+
+      await tx.ticketEvent.create({
+        data: {
+          ticketId,
+          actorId: agentId,
+          type: TicketEventType.ASSIGNED,
+          newValue: agentId,
+        },
+      });
+
+      await tx.ticketEvent.create({
+        data: {
+          ticketId,
+          actorId: agentId,
+          type: TicketEventType.STATUS_CHANGED,
+          oldValue: ticket.status,
+          newValue: TicketStatus.IN_PROGRESS,
+        },
+      });
+
+      return tx.ticket.findUnique({ where: { id: ticketId } });
+    });
   }
 
   async patchStatus(
@@ -338,7 +361,7 @@ export class TicketsService {
           ...(ticket.firstRespondedAt === null && {
             firstResponseDueAt: this.slaService.calculateFirstResponseDueAt(
               priority,
-              now,
+              ticket.createdAt,
             ),
           }),
         },
@@ -368,6 +391,7 @@ export class TicketsService {
       throw new ForbiddenException('This ticket cannot be assigned to client');
     }
     return this.prismaService.$transaction(async (tx) => {
+      const isNew = ticket.status === TicketStatus.NEW;
       const { count } = await tx.ticket.updateMany({
         where: {
           id: ticket.id,
@@ -375,6 +399,7 @@ export class TicketsService {
         },
         data: {
           assigneeId,
+          ...(isNew && { status: TicketStatus.IN_PROGRESS }),
         },
       });
       if (count === 0)
@@ -389,6 +414,18 @@ export class TicketsService {
           newValue: assigneeId,
         },
       });
+
+      if (isNew) {
+        await tx.ticketEvent.create({
+          data: {
+            ticketId,
+            actorId: userId,
+            type: TicketEventType.STATUS_CHANGED,
+            oldValue: ticket.status,
+            newValue: TicketStatus.IN_PROGRESS,
+          },
+        });
+      }
 
       return tx.ticket.findUnique({ where: { id: ticketId } });
     });

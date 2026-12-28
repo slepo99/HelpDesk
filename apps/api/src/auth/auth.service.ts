@@ -91,7 +91,10 @@ export class AuthService {
     const isRecent =
       session.revokedAt &&
       now.getTime() - session.revokedAt.getTime() < REUSE_GRACE_MS;
-    if (!isRecent) throw new UnauthorizedException();
+    if (!isRecent) {
+      await this.revokeAllSessions(session.userId);
+      throw new UnauthorizedException();
+    }
 
     this.setAccessCookie(res, session.userId);
   }
@@ -149,5 +152,11 @@ export class AuthService {
       sameSite: 'lax' as const,
       path: '/',
     };
+  }
+
+  private async revokeAllSessions(userId: string) {
+    await this.prismaService.refreshToken.deleteMany({
+      where: { userId },
+    });
   }
 }
