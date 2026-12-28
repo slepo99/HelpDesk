@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -257,14 +258,69 @@ export class TicketsService {
     }
   }
 
-  async patchStatus(ticketId: string, status: TicketStatus) {
+  async patchStatus(
+    ticketId: string,
+    status: TicketStatus,
+    userId: string,
+    userRole: UserRole,
+  ) {
+    const ticket = await this.getById(ticketId);
+
+    if (userRole !== UserRole.ADMIN && ticket.assigneeId !== userId) {
+      throw new ForbiddenException('This ticket is not assigned to you');
+    }
+
+    const allowed: Partial<Record<TicketStatus, TicketStatus[]>> = {
+      IN_PROGRESS: [TicketStatus.WAITING_CLIENT, TicketStatus.RESOLVED],
+      WAITING_CLIENT: [TicketStatus.IN_PROGRESS],
+    };
+    if (!allowed[ticket.status]?.includes(status)) {
+      throw new ConflictException(
+        `Cannot change status from ${ticket.status} to ${status}`,
+      );
+    }
+
+    const now = new Date();
+
+    return this.prismaService.$transaction(async (tx) => {
+      const { count } = await tx.ticket.updateMany({
+        where: { id: ticketId, status: ticket.status },
+        data: {
+          status,
+          slaPausedAt: status === TicketStatus.WAITING_CLIENT ? now : null,
+          resolutionDueAt: this.slaService.resumeResolutionDueAt(
+            ticket.resolutionDueAt,
+            ticket.slaPausedAt,
+            now,
+          ),
+          ...(status === TicketStatus.RESOLVED && { resolvedAt: now }),
+        },
+      });
+      if (count === 0)
+        throw new ConflictException('Ticket was changed, try again');
+
+      await tx.ticketEvent.create({
+        data: {
+          ticketId,
+          actorId: userId,
+          type: TicketEventType.STATUS_CHANGED,
+          oldValue: ticket.status,
+          newValue: status,
+        },
+      });
+
+      return tx.ticket.findUnique({ where: { id: ticketId } });
+    });
+  }
+
+  async patchPriority(ticketId: string, priority: TicketPriority) {
     const ticket = await this.getById(ticketId);
     await this.prismaService.ticket.update({
       where: {
         id: ticket.id,
       },
       data: {
-        status,
+        priority,
       },
     });
   }

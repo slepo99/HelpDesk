@@ -18,4 +18,14 @@ export class SlaService {
       createdAt.getTime() + hours[priority] * 60 * 60 * 1000,
     );
   }
+    resumeResolutionDueAt(
+    resolutionDueAt: Date,
+    slaPausedAt: Date | null,
+    now = new Date(),
+  ): Date {
+    if (!slaPausedAt) return resolutionDueAt;
+
+    const pausedMs = now.getTime() - slaPausedAt.getTime();
+    return new Date(resolutionDueAt.getTime() + pausedMs);
+  }
 }

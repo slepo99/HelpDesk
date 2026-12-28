@@ -27,7 +27,7 @@ export class RolesGuard implements CanActivate {
       where: { id: request.user.id },
       select: { role: true, isActive: true },
     });
-
+    if (user) request.user.role = user.role;
     return !!user && user.isActive && roles.includes(user.role);
   }
 }
