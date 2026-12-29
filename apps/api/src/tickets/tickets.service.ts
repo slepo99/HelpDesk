@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -18,6 +19,7 @@ import {
 import { TicketQuery } from './dto/get-tickets.dto.js';
 import { FreeTicketQuery } from './dto/get-tickets-free.dto.js';
 import { UsersService } from '../users/users.service.js';
+import { CreateMessageRequest } from './dto/create-message.dto.js';
 
 @Injectable()
 export class TicketsService {
@@ -233,6 +235,102 @@ export class TicketsService {
             },
           },
         },
+      });
+    } catch (error) {
+      if (fileData) await this.storageService.remove(fileData.fileKey);
+      throw error;
+    }
+  }
+
+  async addMessage(
+    ticketId: string,
+    userId: string,
+    userRole: UserRole,
+    dto: CreateMessageRequest,
+    file?: Express.Multer.File,
+  ) {
+    const ticket = await this.getById(ticketId); // 404
+
+    const isAdmin = userRole === UserRole.ADMIN;
+    const isClientTicket =
+      userRole === UserRole.CLIENT && ticket.clientId === userId;
+    const isAgentTicket =
+      userRole === UserRole.AGENT && ticket.assigneeId === userId;
+
+    if (!isAdmin && !isClientTicket && !isAgentTicket) {
+      throw new ForbiddenException('You cannot write to this ticket');
+    }
+    if (userRole === UserRole.CLIENT && dto.isInternal) {
+      throw new ForbiddenException('Clients cannot create internal notes');
+    }
+    if (ticket.status === TicketStatus.CLOSED) {
+      throw new ConflictException('Ticket is closed');
+    }
+    if (!dto.body?.trim() && !file) {
+      throw new BadRequestException('Message is empty');
+    }
+
+    const fileData = file ? await this.storageService.upload(file) : null;
+    const { body, isInternal } = dto;
+    try {
+      return await this.prismaService.$transaction(async (tx) => {
+        const message = await tx.message.create({
+          data: {
+            body,
+            isInternal,
+            ticketId: ticket.id,
+            authorId: userId,
+            ...(fileData && { attachments: { create: fileData } }),
+          },
+          include: { attachments: true },
+        });
+
+        if (!isClientTicket && !isInternal) {
+          await tx.ticket.updateMany({
+            where: { id: ticket.id, firstRespondedAt: null },
+            data: { firstRespondedAt: message.createdAt },
+          });
+        }
+
+        if (
+          isClientTicket &&
+          (ticket.status === TicketStatus.WAITING_CLIENT ||
+            ticket.status === TicketStatus.RESOLVED)
+        ) {
+          const pausedAt =
+            ticket.status === TicketStatus.RESOLVED
+              ? ticket.resolvedAt
+              : ticket.slaPausedAt;
+
+          const { count } = await tx.ticket.updateMany({
+            where: { id: ticket.id, status: ticket.status },
+            data: {
+              status: TicketStatus.IN_PROGRESS,
+              slaPausedAt: null,
+              resolvedAt: null,
+              resolutionDueAt: this.slaService.resumeResolutionDueAt(
+                ticket.resolutionDueAt,
+                pausedAt,
+                message.createdAt,
+              ),
+            },
+          });
+          if (count === 0) {
+            throw new ConflictException('Ticket was changed, try again');
+          }
+
+          await tx.ticketEvent.create({
+            data: {
+              ticketId: ticket.id,
+              actorId: userId,
+              type: TicketEventType.STATUS_CHANGED,
+              oldValue: ticket.status,
+              newValue: TicketStatus.IN_PROGRESS,
+            },
+          });
+        }
+
+        return message;
       });
     } catch (error) {
       if (fileData) await this.storageService.remove(fileData.fileKey);
@@ -483,24 +581,36 @@ export class TicketsService {
       userRole === UserRole.AGENT &&
       (ticket.assigneeId === userId ||
         (ticket.status === TicketStatus.NEW && ticket.assigneeId === null));
-    // const isAgent = userRole === UserRole.AGENT && ticket.assigneeId === userId;
+
     if (!isAdmin && !isClient && !isAgent) {
       throw new ForbiddenException('Forbidden');
     }
 
-    return await this.prismaService.ticket.findUnique({
-      where: {
-        id: ticketId,
-      },
+    const details = await this.prismaService.ticket.findUnique({
+      where: { id: ticketId },
       include: {
         messages: {
-          include: {
-            attachments: true,
-          },
+          where: isClient ? { isInternal: false } : {},
+          orderBy: { createdAt: 'asc' },
+          include: { attachments: true },
         },
-        ticketEvents: true,
-        notifications: true,
+        ticketEvents: { orderBy: { createdAt: 'asc' } },
+        notifications: { where: { userId } },
       },
     });
+
+    const messages = await Promise.all(
+      details!.messages.map(async (message) => ({
+        ...message,
+        attachments: await Promise.all(
+          message.attachments.map(async ({ fileKey, ...attachment }) => ({
+            ...attachment,
+            url: await this.storageService.getUrl(fileKey),
+          })),
+        ),
+      })),
+    );
+
+    return { ...details, messages };
   }
 }

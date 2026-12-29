@@ -26,6 +26,7 @@ import { PatchTicketStatusRequset } from './dto/patch-ticket-status.dto.js';
 import { PatchTicketPriorityRequset } from './dto/patch-ticket-priority.dto.js';
 import { PatchAssigneeRequest } from './dto/patch-ticket-assignee.dto.js';
 import { PatchRateRequest } from './dto/patch-tciket-rate.dto.js';
+import { CreateMessageRequest } from './dto/create-message.dto.js';
 
 @Controller('tickets')
 @ApiTags('Tickets')
@@ -46,8 +47,6 @@ export class TicketsController {
   ) {
     return this.ticketsService.create(req.user.id, dto, file);
   }
-
-
 
   @Get('/all')
   @ApiOperation({
@@ -160,7 +159,23 @@ export class TicketsController {
     return this.ticketsService.rate(id, rate, req.user.id);
   }
 
-    @Get(':id')
+  @Post(':id/messages')
+  @Roles(UserRole.CLIENT, UserRole.AGENT, UserRole.ADMIN)
+  @ImageUpload()
+  @ApiOperation({
+    summary:
+      'Send ticket message (Admin: any ticket, client/agent: self ticket)',
+  })
+  addMessage(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Body() dto: CreateMessageRequest,
+    @UploadedFile(imageFilePipe) file?: Express.Multer.File,
+  ) {
+    return this.ticketsService.addMessage(id, req.user.id, req.user.role,dto,  file)
+  }
+
+  @Get(':id')
   @Roles(UserRole.CLIENT, UserRole.AGENT, UserRole.ADMIN)
   @ApiOperation({
     summary: 'Get ticket bt id (Assigned client / assigned agent / any admin)',
