@@ -90,7 +90,8 @@ export class AuthController {
   })
   @Get('me')
   @UseGuards(JwtAuthGuard)
+  @Roles(UserRole.ADMIN, UserRole.AGENT, UserRole.CLIENT)
   me(@Req() req: Request & { user: { id: string } }) {
-    return req.user;
+    return this.authService.me(req.user.id);
   }
 }

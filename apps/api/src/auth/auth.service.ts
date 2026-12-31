@@ -109,6 +109,13 @@ export class AuthService {
     res.clearCookie('refreshToken', this.cookieOptions());
   }
 
+  me(userId: string) {
+    return this.prismaService.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { id: true, name: true, email: true, role: true },
+    });
+  }
+
   private async startSession(res: Response, userId: string) {
     const token = randomBytes(32).toString('base64url');
 
