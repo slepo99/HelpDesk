@@ -1,11 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
+import { Link } from "react-router";
 import { z } from "zod";
-import { ApiError } from "@/shared/api/client";
+import { getErrorMessage } from "@/shared/lib/getErrorMessage";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { getMe, login } from "../api";
-import { useAuthStore } from "../store";
+import { useLogin } from "../hooks/useLogin";
 
 const schema = z.object({
   email: z.email("Wrong email"),
@@ -13,27 +13,14 @@ const schema = z.object({
 });
 
 export function LoginForm() {
-  const setUser = useAuthStore((s) => s.setUser);
+  const { mutate, isPending, error } = useLogin();
   const {
     register,
     handleSubmit,
-    setError,
-    formState: { errors, isSubmitting },
+    formState: { errors },
   } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
 
-  const onSubmit = handleSubmit(async (data) => {
-    try {
-      await login(data);
-      setUser(await getMe());
-    } catch (error) {
-      setError("root", {
-        message:
-          error instanceof ApiError
-            ? error.message
-            : "No connection with server",
-      });
-    }
-  });
+  const onSubmit = handleSubmit((data) => mutate(data));
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3">
@@ -45,10 +32,11 @@ export function LoginForm() {
       {errors.password && (
         <p className="text-sm text-red-600">{errors.password.message}</p>
       )}
-      {errors.root && (
-        <p className="text-sm text-red-600">{errors.root.message}</p>
+      {error && (
+        <p className="text-sm text-red-600">{getErrorMessage(error)}</p>
       )}
-      <Button type="submit" disabled={isSubmitting}>
+      <Link to="/register">Create account</Link>
+      <Button type="submit" disabled={isPending}>
         Sign in
       </Button>
     </form>

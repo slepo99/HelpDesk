@@ -1,31 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router/dom";
-import { getMe } from "@/features/auth/api";
-import { useAuthStore } from "@/features/auth/store";
+import { ME_KEY } from "@/features/auth/hooks/useMe";
+import { setOnSessionExpired } from "@/shared/api/client";
+import { queryClient } from "@/shared/lib/queryClient";
 import { router } from "./router";
 
-const queryClient = new QueryClient();
+setOnSessionExpired(() => queryClient.setQueryData(ME_KEY, null));
 
 export default function App() {
-  
-  const setUser = useAuthStore((s) => s.setUser);
-  const setIsReady = useAuthStore((s) => s.setIsReady)
-  useEffect(() => {
-    const fetchMe = async () => {
-      try {
-        const user = await getMe();
-        setUser(user);
-      } catch {
-        setUser(null);
-      } finally {
-        setIsReady(true);
-      }
-    };
-
-    fetchMe();
-  }, [setUser]);
-
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />

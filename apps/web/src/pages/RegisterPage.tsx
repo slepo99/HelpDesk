@@ -1,7 +1,11 @@
-export function RegisterPage() {
-    return ( <div>
+import { RegisterForm } from "@/features/auth/components/RegisterForm";
 
-    </div> );
+export function RegisterPage() {
+  return (
+    <div className="flex flex-col  items-center justify-center">
+      <RegisterForm />
+    </div>
+  );
 }
 
 export default RegisterPage;
